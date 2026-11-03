@@ -1,0 +1,6 @@
+{
+  "name": "Student Learning Game Zone",
+  "description": "Interactive educational gaming platform with Bubble Shooter, Gun Bottle Shooter, Car Racing Quiz, and Basketball Quiz for Classes 1 to 10.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
