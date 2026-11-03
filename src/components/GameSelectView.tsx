@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, HelpCircle, Play, Trophy, Zap } from 'lucide-react';
 import { BottleSVG, CarSVG, BasketballSVG } from './SVGs';
+import { AdBanner160x300 } from './AdBanner160x300';
 import { games, subjects } from '../data/subjectsAndGames';
 import { soundManager } from '../services/soundManager';
 import { GameScore } from '../types';
@@ -170,6 +171,11 @@ export const GameSelectView: React.FC<GameSelectViewProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* Sponsored 160x300 Ad Banner */}
+      <div className="flex justify-center mt-8">
+        <AdBanner160x300 />
       </div>
     </div>
   );

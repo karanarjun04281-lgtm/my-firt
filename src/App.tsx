@@ -20,6 +20,7 @@ import { ReportCardModal } from './components/modals/ReportCardModal';
 import { ProfileModal } from './components/modals/ProfileModal';
 import { generateQuestions } from './data/questionBanks';
 import { voiceNarrator } from './services/voiceNarrator';
+import { AdBanner160x300 } from './components/AdBanner160x300';
 import { GameScore, Question, StudentProfile } from './types';
 
 const STORAGE_PROFILES = 'student_gaming_profiles_v1';
@@ -311,6 +312,13 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Side Desktop Banner Ad (160x300) */}
+      {currentStep !== 'playing' && (
+        <div className="hidden 2xl:flex fixed right-4 bottom-8 z-30 flex-col items-center bg-slate-900/90 p-2 rounded-2xl border border-slate-800 shadow-2xl backdrop-blur-md">
+          <AdBanner160x300 />
+        </div>
+      )}
 
       {showLeaderboard && (
         <LeaderboardModal

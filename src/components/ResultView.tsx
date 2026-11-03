@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { Award, BookOpen, Grid3X3, RotateCcw, Trophy, Zap } from 'lucide-react';
 import { BottleSVG, CarSVG, BasketballSVG } from './SVGs';
+import { AdBanner160x300 } from './AdBanner160x300';
 import { games, subjects } from '../data/subjectsAndGames';
 import { soundManager } from '../services/soundManager';
 import { GameScore, StudentProfile } from '../types';
@@ -215,6 +216,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
             {totalCombined} Points
           </span>
         </div>
+      </div>
+
+      {/* Sponsored Ad Banner (160x300) */}
+      <div className="flex justify-center my-6">
+        <AdBanner160x300 />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
