@@ -13,10 +13,21 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script async data-cfasync="false" src="https://absc.cloud/1/15fe601b901f7fb2bf507b298e02c3c9"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index.css">
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function() {
+        var isLocalDev = window.location.port === '3000' || 
+                         window.location.hostname === 'localhost' || 
+                         window.location.hostname.includes('run.app');
+        var s = document.createElement('script');
+        s.type = 'module';
+        s.crossOrigin = 'anonymous';
+        s.src = isLocalDev ? '/src/main.tsx' : './assets/app.js';
+        document.body.appendChild(s);
+      })();
+    </script>
   </body>
 </html>
-
