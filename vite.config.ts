@@ -11,15 +11,15 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     build: {
       outDir: 'dist',
       rollupOptions: {
         input: {
-          app: path.resolve(__dirname, 'src/main.tsx'),
-          index: path.resolve(__dirname, 'index.html'),
+          app: path.resolve(import.meta.dirname, 'src/main.tsx'),
+          index: path.resolve(import.meta.dirname, 'index.html'),
         },
         output: {
           entryFileNames: 'assets/[name].js',
@@ -36,6 +36,7 @@ export default defineConfig(() => {
     server: {
       port: 3000,
       host: '0.0.0.0',
+      strictPort: true,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

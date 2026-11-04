@@ -53,6 +53,13 @@ class VoiceNarrator {
     }
   }
 
+  public hasHindiVoice(): boolean {
+    if (this.voices.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      this.voices = window.speechSynthesis.getVoices();
+    }
+    return this.voices.some(v => v.lang.toLowerCase().startsWith('hi'));
+  }
+
   public unlock(): void {
     if (this.isInitialized) return;
     this.isInitialized = true;
@@ -142,7 +149,7 @@ class VoiceNarrator {
   /**
    * Find female voice available in the browser for given language
    */
-  private findFemaleVoice(lang: 'hi' | 'en'): SpeechSynthesisVoice | null {
+  public findFemaleVoice(lang: 'hi' | 'en'): SpeechSynthesisVoice | null {
     if (this.voices.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this.voices = window.speechSynthesis.getVoices();
     }
@@ -162,19 +169,14 @@ class VoiceNarrator {
       );
       if (hiFemale) return hiFemale;
       if (hiVoices.length > 0) return hiVoices[0];
-
-      // 2. Fallback to Indian English female
-      const inVoices = this.voices.filter(v => v.lang.toLowerCase().includes('in'));
-      const inFemale = inVoices.find(v =>
-        femaleNames.some(name => v.name.toLowerCase().includes(name))
-      );
-      if (inFemale) return inFemale;
+      // Note: do not fallback to English here; let the caller decide
+      return null;
     }
 
     // English female voice search
     const enVoices = this.voices.filter(v => v.lang.toLowerCase().startsWith('en'));
 
-    // Prefer Indian English female if available
+    // Prefer Indian English female if available (sounds natural to Indian students)
     const enInFemale = enVoices.find(v =>
       (v.lang.toLowerCase().includes('in') || v.name.toLowerCase().includes('india')) &&
       femaleNames.some(name => v.name.toLowerCase().includes(name))
@@ -199,49 +201,72 @@ class VoiceNarrator {
     if (!text) return '';
     let clean = text.trim();
 
-    // 1. Remove markdown symbols
+    // Remove markdown symbols
     clean = clean.replace(/[*_#`~^|]/g, ' ');
 
     if (isHindi) {
-      // In Hindi text:
-      // Remove English bracketed hints like "(Gold)", "(Hydrogen)", "(Water)"
-      // because Hindi TTS engines freeze/cut off when encountering Latin letters inside Hindi text!
+      // 1. Replace scientific symbols and English abbreviations with Hindi phonetic words
+      clean = clean.replace(/\bpH\b/gi, ' पी-एच ')
+                   .replace(/25\s*°\s*C/gi, ' 25 डिग्री सेल्सियस ')
+                   .replace(/°\s*C/gi, ' डिग्री सेल्सियस ')
+                   .replace(/°\s*F/gi, ' डिग्री फारेनहाइट ')
+                   .replace(/\bH2O\b/gi, ' एच-टू-ओ ')
+                   .replace(/\bCO2\b/gi, ' सी-ओ-टू ')
+                   .replace(/\bNaCl\b/gi, ' सोडियम क्लोराइड ')
+                   .replace(/\bDNA\b/gi, ' डी-एन-ए ')
+                   .replace(/\bRNA\b/gi, ' आर-एन-ए ')
+                   .replace(/\bATP\b/gi, ' ए-टी-पी ')
+                   .replace(/\bkm\/h\b/gi, ' किलोमीटर प्रति घंटा ')
+                   .replace(/\bm\/s²/gi, ' मीटर प्रति सेकंड स्क्वायर ')
+                   .replace(/\bm\/s\b/gi, ' मीटर प्रति सेकंड ')
+                   .replace(/\bcm²\b/gi, ' वर्ग सेंटीमीटर ')
+                   .replace(/\bcm\b/gi, ' सेंटीमीटर ')
+                   .replace(/\bkg\b/gi, ' किलोग्राम ');
+
+      // 2. Remove English bracketed hints like "(Gold)", "(Hydrogen)", "(Water)"
       clean = clean.replace(/\([A-Za-z0-9\s.,-]+\)/g, '');
 
-      // Replace arithmetic operators with friendly Hindi terms
+      // 3. Replace arithmetic operators with friendly Hindi terms
       clean = clean.replace(/\+/g, ' जमा ')
                    .replace(/ - /g, ' घटा ')
                    .replace(/×|\*/g, ' गुणा ')
                    .replace(/÷|\//g, ' भाग ')
                    .replace(/=/g, ' बराबर ')
-                   .replace(/%/g, ' प्रतिशत ')
-                   .replace(/cm²/g, ' वर्ग सेंटीमीटर ')
-                   .replace(/cm/g, ' सेंटीमीटर ')
-                   .replace(/m\/s²/g, ' मीटर प्रति सेकंड स्क्वायर ')
-                   .replace(/m\/s/g, ' मीटर प्रति सेकंड ');
+                   .replace(/%/g, ' प्रतिशत ');
 
-      // Remove leftover parentheses and special symbols
+      // 4. Remove leftover parentheses and special symbols
       clean = clean.replace(/[()[\]{}"'“”‘’]/g, ' ');
       clean = clean.replace(/\?/g, '');
 
-      // Ensure proper end sentence terminator so the final word is never clipped
+      // 5. Ensure proper end sentence terminator so the final word is never clipped
       clean = clean.replace(/\s+/g, ' ').trim();
       if (!clean.endsWith('।') && !clean.endsWith('.')) {
         clean = clean + '।';
       }
     } else {
-      // In English text:
-      // Clean arithmetic operators
-      clean = clean.replace(/\+/g, ' plus ')
+      // English pronunciation replacements
+      clean = clean.replace(/\bpH\b/gi, ' p H ')
+                   .replace(/25\s*°\s*C/gi, ' 25 degrees Celsius ')
+                   .replace(/°\s*C/gi, ' degrees Celsius ')
+                   .replace(/°\s*F/gi, ' degrees Fahrenheit ')
+                   .replace(/\bH2O\b/gi, ' H 2 O ')
+                   .replace(/\bCO2\b/gi, ' C O 2 ')
+                   .replace(/\bNaCl\b/gi, ' sodium chloride ')
+                   .replace(/\bDNA\b/gi, ' D N A ')
+                   .replace(/\bRNA\b/gi, ' R N A ')
+                   .replace(/\bATP\b/gi, ' A T P ')
+                   .replace(/\bkm\/h\b/gi, ' kilometers per hour ')
+                   .replace(/\bm\/s²/gi, ' meters per second squared ')
+                   .replace(/\bm\/s\b/gi, ' meters per second ')
+                   .replace(/\bcm²\b/gi, ' square centimeters ')
+                   .replace(/\bcm\b/gi, ' centimeters ')
+                   .replace(/\bkg\b/gi, ' kilograms ')
+                   .replace(/\+/g, ' plus ')
                    .replace(/ - /g, ' minus ')
                    .replace(/×|\*/g, ' times ')
                    .replace(/÷/g, ' divided by ')
                    .replace(/=/g, ' equals ')
-                   .replace(/%/g, ' percent ')
-                   .replace(/cm²/g, ' square centimeters ')
-                   .replace(/cm/g, ' centimeters ')
-                   .replace(/m\/s²/g, ' meters per second squared ')
-                   .replace(/m\/s/g, ' meters per second ');
+                   .replace(/%/g, ' percent ');
 
       // Remove parentheses and question mark
       clean = clean.replace(/[()[\]{}"'“”‘’]/g, ' ');
@@ -259,7 +284,7 @@ class VoiceNarrator {
 
   /**
    * Main method: Reads a question in a clear, pleasant girl voice.
-   * Prevents premature cut-offs using persistent utterance pinning and heartbeat.
+   * Ensures every single word is spoken completely without skipping.
    */
   public readQuestion(question: Question, subject: string = 'general'): void {
     this.lastQuestion = question;
@@ -276,33 +301,27 @@ class VoiceNarrator {
     // Stop any existing speech
     this.stop();
 
-    // Determine target language and text
     const hasHindi = Boolean(question.questionHindi && question.questionHindi.trim());
+    const hasActualHiVoice = this.hasHindiVoice();
+
     let targetLang: 'hi' | 'en' = 'en';
     let textToRead = question.question;
 
     if (this.preferredLang === 'en' || subject === 'english') {
       targetLang = 'en';
       textToRead = question.question;
-    } else if (this.preferredLang === 'hi' || subject === 'hindi') {
-      if (hasHindi) {
-        targetLang = 'hi';
-        textToRead = question.questionHindi!;
-      } else {
-        targetLang = 'en';
-        textToRead = question.question;
-      }
+    } else if (this.preferredLang === 'hi' && hasActualHiVoice && hasHindi) {
+      targetLang = 'hi';
+      textToRead = question.questionHindi!;
+    } else if (this.preferredLang === 'auto' && hasActualHiVoice && hasHindi) {
+      // Auto mode: If the device HAS a real Hindi voice, read Hindi!
+      targetLang = 'hi';
+      textToRead = question.questionHindi!;
     } else {
-      // Auto mode:
-      // If Hindi voice is available and question has Hindi, read Hindi!
-      const hasHiVoice = this.voices.some(v => v.lang.toLowerCase().startsWith('hi'));
-      if (hasHindi && (hasHiVoice || subject !== 'english')) {
-        targetLang = 'hi';
-        textToRead = question.questionHindi!;
-      } else {
-        targetLang = 'en';
-        textToRead = question.question;
-      }
+      // Fallback: If device has NO Hindi voice, read the full English question
+      // so English TTS will pronounce ALL words smoothly instead of only saying "pH"!
+      targetLang = 'en';
+      textToRead = question.question;
     }
 
     const spokenText = this.sanitizeForSpeech(textToRead, targetLang === 'hi');
@@ -310,7 +329,7 @@ class VoiceNarrator {
 
     try {
       const utterance = new SpeechSynthesisUtterance(spokenText);
-      const voice = this.findFemaleVoice(targetLang);
+      const voice = this.findFemaleVoice(targetLang) || this.findFemaleVoice('en');
 
       if (voice) {
         utterance.voice = voice;
@@ -324,8 +343,7 @@ class VoiceNarrator {
       utterance.rate = 0.92;
       utterance.volume = 1.0;
 
-      // CRITICAL FIX: Retain active utterance on window object
-      // so Chrome/V8 garbage collector does NOT delete it mid-sentence!
+      // Retain active utterance on window object to prevent Chrome GC mid-word
       if (!(window as any).__voiceUtterances) {
         (window as any).__voiceUtterances = [];
       }
@@ -349,7 +367,7 @@ class VoiceNarrator {
         this.isSpeaking = true;
         this.notify();
 
-        // Heartbeat to prevent Chrome's 10-second speech silence freeze
+        // Heartbeat to prevent Chrome's speech silence freeze
         if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
         this.heartbeatTimer = setInterval(() => {
           if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -366,7 +384,6 @@ class VoiceNarrator {
       };
 
       utterance.onerror = (e) => {
-        // If canceled explicitly, don't log error
         if (e.error !== 'canceled' && e.error !== 'interrupted') {
           console.warn('Speech synthesis error:', e.error);
         }

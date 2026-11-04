@@ -161,17 +161,45 @@ export const QuestionVoiceBanner: React.FC<QuestionVoiceBannerProps> = ({
         </div>
       </div>
 
-      {/* Primary Question Text (English) */}
-      <h3 className="text-sm sm:text-base font-bold text-white font-['Fredoka'] leading-snug drop-shadow-sm">
-        {question.question}
-      </h3>
+      {/* Primary Question Text (English) - Click to hear in English */}
+      <div
+        onClick={() => {
+          soundManager.playClick();
+          voiceNarrator.setPreferredLang('en');
+          setPreferredLang('en');
+          voiceNarrator.readQuestion(question, 'english');
+        }}
+        className="cursor-pointer group flex items-start justify-between gap-2 mt-0.5"
+        title="अंग्रेज़ी में सुनने के लिए क्लिक करें (Click to read in English)"
+      >
+        <h3 className="text-sm sm:text-base font-bold text-white font-['Fredoka'] leading-snug drop-shadow-sm group-hover:text-cyan-200 transition">
+          {question.question}
+        </h3>
+        <span className="text-[10px] text-slate-500 group-hover:text-cyan-300 font-mono shrink-0 opacity-0 group-hover:opacity-100 transition">
+          🔊 Eng
+        </span>
+      </div>
 
-      {/* Secondary Question Text (Hindi Translation) */}
+      {/* Secondary Question Text (Hindi Translation) - Click to hear in Hindi */}
       {question.questionHindi && question.questionHindi !== question.question && (
-        <p className="text-xs sm:text-sm font-semibold text-amber-200 mt-1 flex items-start gap-1 leading-relaxed">
-          <Sparkles size={12} className="text-amber-400 shrink-0 mt-0.5" />
-          <span>{question.questionHindi}</span>
-        </p>
+        <div
+          onClick={() => {
+            soundManager.playClick();
+            voiceNarrator.setPreferredLang('hi');
+            setPreferredLang('hi');
+            voiceNarrator.readQuestion(question, 'hindi');
+          }}
+          className="cursor-pointer group flex items-start justify-between gap-2 mt-1"
+          title="हिन्दी में सुनने के लिए क्लिक करें (Click to read in Hindi)"
+        >
+          <p className="text-xs sm:text-sm font-semibold text-amber-200 flex items-start gap-1 leading-relaxed group-hover:text-amber-100 transition">
+            <Sparkles size={12} className="text-amber-400 shrink-0 mt-0.5" />
+            <span>{question.questionHindi}</span>
+          </p>
+          <span className="text-[10px] text-amber-500/70 group-hover:text-amber-300 font-mono shrink-0 opacity-0 group-hover:opacity-100 transition">
+            🔊 हिन्दी
+          </span>
+        </div>
       )}
     </div>
   );
