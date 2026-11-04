@@ -1,6 +1,6 @@
 /**
  * Voice Narrator Service for Student Gaming Zone
- * Reads every new question in a pleasant, clear girl voice (Hindi / English).
+ * Reads questions in a clear, pleasant girl voice without cutting off words or pausing prematurely.
  */
 
 import { Question } from '../types';
@@ -18,6 +18,8 @@ class VoiceNarrator {
   private listeners: Set<(isSpeaking: boolean) => void> = new Set();
   private voices: SpeechSynthesisVoice[] = [];
   private isInitialized: boolean = false;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private speechTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -56,8 +58,12 @@ class VoiceNarrator {
     this.isInitialized = true;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this.initVoices();
-      if (window.speechSynthesis.paused) {
-        window.speechSynthesis.resume();
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        // Ignored
       }
     }
   }
@@ -111,15 +117,30 @@ class VoiceNarrator {
   }
 
   public stop(): void {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (this.speechTimeout) {
+      clearTimeout(this.speechTimeout);
+      this.speechTimeout = null;
     }
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignored
+      }
+    }
+
+    this.currentUtterance = null;
     this.isSpeaking = false;
     this.notify();
   }
 
   /**
-   * Find best female voice available in the browser for given language
+   * Find female voice available in the browser for given language
    */
   private findFemaleVoice(lang: 'hi' | 'en'): SpeechSynthesisVoice | null {
     if (this.voices.length === 0 && typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -150,9 +171,9 @@ class VoiceNarrator {
       if (inFemale) return inFemale;
     }
 
-    // English voice search
+    // English female voice search
     const enVoices = this.voices.filter(v => v.lang.toLowerCase().startsWith('en'));
-    
+
     // Prefer Indian English female if available
     const enInFemale = enVoices.find(v =>
       (v.lang.toLowerCase().includes('in') || v.name.toLowerCase().includes('india')) &&
@@ -171,49 +192,74 @@ class VoiceNarrator {
   }
 
   /**
-   * Cleans text to sound natural when read out loud
+   * Cleans and sanitizes text so TTS engine pronounces every word fully
+   * and never freezes on brackets or mixed script words.
    */
   private sanitizeForSpeech(text: string, isHindi: boolean): string {
-    let clean = text;
+    if (!text) return '';
+    let clean = text.trim();
 
-    // Remove markdown symbols and extra spaces
-    clean = clean.replace(/[*_#`~]/g, ' ');
+    // 1. Remove markdown symbols
+    clean = clean.replace(/[*_#`~^|]/g, ' ');
 
     if (isHindi) {
+      // In Hindi text:
+      // Remove English bracketed hints like "(Gold)", "(Hydrogen)", "(Water)"
+      // because Hindi TTS engines freeze/cut off when encountering Latin letters inside Hindi text!
+      clean = clean.replace(/\([A-Za-z0-9\s.,-]+\)/g, '');
+
       // Replace arithmetic operators with friendly Hindi terms
       clean = clean.replace(/\+/g, ' जमा ')
                    .replace(/ - /g, ' घटा ')
                    .replace(/×|\*/g, ' गुणा ')
                    .replace(/÷|\//g, ' भाग ')
                    .replace(/=/g, ' बराबर ')
-                   .replace(/\?/g, '')
                    .replace(/%/g, ' प्रतिशत ')
                    .replace(/cm²/g, ' वर्ग सेंटीमीटर ')
                    .replace(/cm/g, ' सेंटीमीटर ')
                    .replace(/m\/s²/g, ' मीटर प्रति सेकंड स्क्वायर ')
                    .replace(/m\/s/g, ' मीटर प्रति सेकंड ');
+
+      // Remove leftover parentheses and special symbols
+      clean = clean.replace(/[()[\]{}"'“”‘’]/g, ' ');
+      clean = clean.replace(/\?/g, '');
+
+      // Ensure proper end sentence terminator so the final word is never clipped
+      clean = clean.replace(/\s+/g, ' ').trim();
+      if (!clean.endsWith('।') && !clean.endsWith('.')) {
+        clean = clean + '।';
+      }
     } else {
-      // Clean up English math symbols
+      // In English text:
+      // Clean arithmetic operators
       clean = clean.replace(/\+/g, ' plus ')
                    .replace(/ - /g, ' minus ')
                    .replace(/×|\*/g, ' times ')
                    .replace(/÷/g, ' divided by ')
                    .replace(/=/g, ' equals ')
-                   .replace(/\?/g, '')
                    .replace(/%/g, ' percent ')
                    .replace(/cm²/g, ' square centimeters ')
                    .replace(/cm/g, ' centimeters ')
                    .replace(/m\/s²/g, ' meters per second squared ')
                    .replace(/m\/s/g, ' meters per second ');
+
+      // Remove parentheses and question mark
+      clean = clean.replace(/[()[\]{}"'“”‘’]/g, ' ');
+      clean = clean.replace(/\?/g, '');
+
+      // Ensure proper end sentence terminator
+      clean = clean.replace(/\s+/g, ' ').trim();
+      if (!clean.endsWith('.')) {
+        clean = clean + '.';
+      }
     }
 
-    // Clean up excessive whitespace
-    clean = clean.replace(/\s+/g, ' ').trim();
     return clean;
   }
 
   /**
-   * Main method: Reads a question once in a girl's voice
+   * Main method: Reads a question in a clear, pleasant girl voice.
+   * Prevents premature cut-offs using persistent utterance pinning and heartbeat.
    */
   public readQuestion(question: Question, subject: string = 'general'): void {
     this.lastQuestion = question;
@@ -227,6 +273,7 @@ class VoiceNarrator {
       return;
     }
 
+    // Stop any existing speech
     this.stop();
 
     // Determine target language and text
@@ -240,18 +287,18 @@ class VoiceNarrator {
     } else if (this.preferredLang === 'hi' || subject === 'hindi') {
       if (hasHindi) {
         targetLang = 'hi';
-        textToRead = question.questionHindi;
+        textToRead = question.questionHindi!;
       } else {
         targetLang = 'en';
         textToRead = question.question;
       }
     } else {
       // Auto mode:
-      // If Hindi text exists and there's a Hindi voice or subject is non-English, read Hindi!
+      // If Hindi voice is available and question has Hindi, read Hindi!
       const hasHiVoice = this.voices.some(v => v.lang.toLowerCase().startsWith('hi'));
       if (hasHindi && (hasHiVoice || subject !== 'english')) {
         targetLang = 'hi';
-        textToRead = question.questionHindi;
+        textToRead = question.questionHindi!;
       } else {
         targetLang = 'en';
         textToRead = question.question;
@@ -259,7 +306,7 @@ class VoiceNarrator {
     }
 
     const spokenText = this.sanitizeForSpeech(textToRead, targetLang === 'hi');
-    if (!spokenText) return;
+    if (!spokenText || spokenText.length < 2) return;
 
     try {
       const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -272,37 +319,75 @@ class VoiceNarrator {
         utterance.lang = targetLang === 'hi' ? 'hi-IN' : 'en-US';
       }
 
-      // Girl voice tuning:
-      // Higher pitch gives a cheerful, friendly young female tone
-      utterance.pitch = 1.18;
-      // Gentle, clear pace for students
-      utterance.rate = 0.94;
+      // Tuned parameters for smooth girl voice without syllable clipping
+      utterance.pitch = 1.08;
+      utterance.rate = 0.92;
       utterance.volume = 1.0;
+
+      // CRITICAL FIX: Retain active utterance on window object
+      // so Chrome/V8 garbage collector does NOT delete it mid-sentence!
+      if (!(window as any).__voiceUtterances) {
+        (window as any).__voiceUtterances = [];
+      }
+      (window as any).__voiceUtterances.push(utterance);
+
+      const cleanupUtterance = () => {
+        if ((window as any).__voiceUtterances) {
+          const list: SpeechSynthesisUtterance[] = (window as any).__voiceUtterances;
+          const idx = list.indexOf(utterance);
+          if (idx !== -1) list.splice(idx, 1);
+        }
+        if (this.heartbeatTimer) {
+          clearInterval(this.heartbeatTimer);
+          this.heartbeatTimer = null;
+        }
+        this.isSpeaking = false;
+        this.notify();
+      };
 
       utterance.onstart = () => {
         this.isSpeaking = true;
         this.notify();
+
+        // Heartbeat to prevent Chrome's 10-second speech silence freeze
+        if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = setInterval(() => {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            }
+          }
+        }, 3500);
       };
 
       utterance.onend = () => {
-        this.isSpeaking = false;
-        this.notify();
+        cleanupUtterance();
       };
 
-      utterance.onerror = () => {
-        this.isSpeaking = false;
-        this.notify();
+      utterance.onerror = (e) => {
+        // If canceled explicitly, don't log error
+        if (e.error !== 'canceled' && e.error !== 'interrupted') {
+          console.warn('Speech synthesis error:', e.error);
+        }
+        cleanupUtterance();
       };
 
       this.currentUtterance = utterance;
 
-      // Small delay prevents speech interruption in Chrome
-      setTimeout(() => {
+      // Small delay after cancel ensures queue is ready
+      this.speechTimeout = setTimeout(() => {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          window.speechSynthesis.speak(utterance);
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch (err) {
+            console.warn('speak() failed:', err);
+            cleanupUtterance();
+          }
         }
-      }, 80);
-    } catch {
+      }, 120);
+    } catch (err) {
+      console.warn('VoiceNarrator error:', err);
       this.isSpeaking = false;
       this.notify();
     }
